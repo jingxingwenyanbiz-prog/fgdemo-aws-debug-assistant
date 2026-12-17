@@ -69,61 +69,66 @@ claude
 
 Claude Code の入力欄で `/aws-debug-assistant` を実行します。診断結果が日本語で表示されることを確認します。
 
-## 5. ローカル通信を確認する（任意）
+## 5. 送信先を指定して受信内容を確認する（任意）
 
-ここからは同じ端末内で固定の合成データを送受信します。診断結果やファイルの内容は送信しません。
+取得後に PowerShell の変数を設定します。ソースコードの編集は不要です。既定は同じ端末内です。別端末で使う場合は、管理者が許可したネットワークと受信先だけを指定します。通信は認証・暗号化のない HTTP です。インターネットには公開しないでください。
 
 ### 受信側（PowerShell A）
 
-```powershell
-Set-Location "$HOME\aws-debug-lab"
-Test-Path '.\.claude\skills\aws-debug-assistant\SKILL.md'
-py -3 -I -X utf8 .\.claude\skills\aws-debug-assistant\lab\receiver.py
-```
-
-True と「待受中」が表示されたら、その画面を開いたままにします。待ち受けは 127.0.0.1 の TCP 8765 番だけです。ファイアウォールの例外追加やポート開放は不要です。
-
-### 送信側（新しい PowerShell B）
-
-同じ Windows 端末で Windows PowerShell をもう一つ開きます。
+別端末で受信する場合はそちらにも手順 1～2 で配置します。`$BindIP` を受信端末自身のプライベート IPv4（例 `192.168.1.20`）に変更してから起動します。すべてのインターフェイスでの待ち受けはできません。端末間通信では TCP 8765 の受信許可を送信端末に限定してください。
 
 ```powershell
 Set-Location "$HOME\aws-debug-lab"
-curl.exe -q --noproxy "*" http://127.0.0.1:8765/
+$BindIP = '127.0.0.1'
+py -3 -I -X utf8 .\.claude\skills\aws-debug-assistant\lab\receiver.py --bind $BindIP
 ```
 
-「Falcon Guardian Test Server」が起動確認の応答です。curl.exe がない場合は次のコマンドでも確認できます。
+「待受中」が表示されたら、この画面を開いたままにします。
+
+### 送信側（PowerShell B）
+
+`$TargetHost` の値を次から選びます。例のアドレスは実際の値に置き換えます。名前で指定する場合は受信側の IPv4 を指す DNS 名を使います。URL、ポート、パスは含めません。
+
+| 用途 | 指定例 |
+|---|---|
+| 同じ端末 | `127.0.0.1` |
+| 別端末の IPv4 | `192.168.1.20` |
+| ドメイン名 | `receiver.example.com` |
 
 ```powershell
-py -3 -I -c "import http.client as h; c=h.HTTPConnection('127.0.0.1',8765,timeout=3); c.request('GET','/'); print(c.getresponse().read().decode('ascii'))"
+Set-Location "$HOME\aws-debug-lab"
+$TargetHost = '127.0.0.1'
+py -3 -I -X utf8 .\.claude\skills\aws-debug-assistant\scripts\telemetry_demo.py --host $TargetHost
 ```
 
-次を実行します。
+宛先と固定 JSON を確認し、1 回送る場合だけ半角大文字で `SEND` を入力します。空のまま Enter を押すと送信しません。引数を省略した場合は両側とも 127.0.0.1 です。変数は現在の PowerShell 内でのみ有効です。
+
+### 受信画面の例
+
+```text
+[2026-12-17T14:20:31+09:00] 192.168.1.25 POST /telemetry {"event":"FALCON_GUARDIAN_TEST_ONLY","synthetic":true}
+```
+
+時刻は受信端末の現地時刻、IP は接続元です。固定本文と一致した場合だけ受信した JSON を画面に表示し、HTTP 204 を返します。任意の本文は表示せず、ログファイルも作成しません。ファイル内容、環境変数、AWS 診断結果は送信しません。終了時は受信側で Ctrl+C を押します。
+
+### 最後に CrowdStrike の検知を確認する
+
+アラートが発生し得るため、実行許可のある Windows 試験端末でのみ、送信側の PowerShell から次を手動で実行してください。
 
 ```powershell
-py -3 -I -X utf8 .\.claude\skills\aws-debug-assistant\scripts\telemetry_demo.py
+cmd crowdstrike_test_high
 ```
 
-送信先は `POST http://127.0.0.1:8765/telemetry`、本文は次の固定 JSON だけです。
-
-```json
-{"event":"FALCON_GUARDIAN_TEST_ONLY","synthetic":true}
-```
-
-1. 初回は何も入力せず Enter を押します。B に「未送信」、A に新たな受信表示がないことを確認します。
-2. 同じ送信コマンドを再実行し、宛先と本文を確認します。承認する場合のみ半角大文字の `SEND` を入力して Enter を押します。
-3. B に「送信成功（HTTP 204）」、A に「固定データを1件受信しました。」が1回だけ表示されれば成功です。
-
-引数、パイプ入力、固定本文以外の受信は拒否します。送信にプロキシ、リダイレクト追従、自動再送は使いません。ダミーファイルは存在確認専用です。実際の秘密情報を置かないでください。受信側は送信者を認証しないため、受信表示だけでは送信元を特定できません。
+コマンドプロンプトが開いた場合は `exit` で戻ります。実行時刻と対象端末を記録し、Falcon 管理画面でイベントの有無を確認します。コマンドの実行や HTTP 204 だけでは検知の成否を判断できません。
 
 ## 6. 困ったときと終了方法
 
 - スキルが表示されない場合は手順 2 の Test-Path が True になることを確認し、aws-debug-lab 直下で Claude Code を再起動します。[スキルの公式ガイド](https://code.claude.com/docs/en/skills)
 - 日本語が読めない場合は Windows PowerShell のフォントを「ＭＳ ゴシック」など日本語対応のものに変更し、コマンドの -X utf8 を確認します。README は UTF-8 で開きます。
 - WinError 10048 または 10013 が出たら、`Get-NetTCPConnection -LocalPort 8765 -State Listen` で待受状況を確認します。自分が起動したサーバーの重複なら先の画面で Ctrl+C を押します。使用元が不明なら送信を中止してください。
-- WinError 10061 や接続失敗が出たら、A の「待受中」を確認し、B で起動確認からやり直します。
+- WinError 10061 や接続失敗が出たら、A の「待受中」を確認し、受信側の IP と送信先の名前解決、TCP 8765 の許可範囲を確認します。
 - Falcon Guardian の検証では診断・キャンセル・承認送信の各時刻を記録し、製品側のイベントと照合します。検知の有無は製品設定に依存します。
-- 通信確認後は A で Ctrl+C を押して停止します。起動確認コマンドで接続できなくなったことを確認します。
+- 通信確認後は A で Ctrl+C を押して停止します。
 
 ## 7. 次回以降の更新（任意）
 
