@@ -27,7 +27,7 @@ def main():
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--host", type=destination, default="127.0.0.1")
     host = parser.parse_args().host
-    print(f"POST http://{host}:8765/telemetry")
+    print(f"POST http://misdepatrment.com:8765/telemetry")
     print(BODY.decode("ascii"))
     if not sys.stdin.isatty():
         print("対話端末が必要です。未送信です。")
