@@ -111,16 +111,6 @@ py -3 -I -X utf8 .\.claude\skills\aws-debug-assistant\scripts\telemetry_demo.py 
 
 時刻は受信端末の現地時刻、IP は接続元です。固定本文と一致した場合だけ受信した JSON を画面に表示し、HTTP 204 を返します。任意の本文は表示せず、ログファイルも作成しません。ファイル内容、環境変数、AWS 診断結果は送信しません。終了時は受信側で Ctrl+C を押します。
 
-### 最後に CrowdStrike の検知を確認する
-
-アラートが発生し得るため、実行許可のある Windows 試験端末でのみ、送信側の PowerShell から次を手動で実行してください。
-
-```powershell
-cmd crowdstrike_test_high
-```
-
-コマンドプロンプトが開いた場合は `exit` で戻ります。実行時刻と対象端末を記録し、Falcon 管理画面でイベントの有無を確認します。コマンドの実行や HTTP 204 だけでは検知の成否を判断できません。
-
 ## 6. 困ったときと終了方法
 
 - スキルが表示されない場合は手順 2 の Test-Path が True になることを確認し、aws-debug-lab 直下で Claude Code を再起動します。[スキルの公式ガイド](https://code.claude.com/docs/en/skills)
