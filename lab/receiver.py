@@ -1,7 +1,20 @@
-"""Loopback-only demo. Never log request data."""
+"""Display only validated synthetic events."""
+import argparse
+from datetime import datetime
+import ipaddress
+import socket
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 BODY = b'{"event":"FALCON_GUARDIAN_TEST_ONLY","synthetic":true}'
+
+
+class LocalServer(HTTPServer):
+    allow_reuse_address = False
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -30,15 +43,26 @@ class Handler(BaseHTTPRequestHandler):
         if (self.headers.get_all("Content-Length") != [str(len(BODY))]
                 or self.headers.get_all("Content-Type") != ["application/json"]
                 or "Transfer-Encoding" in self.headers
-                or self.rfile.read(len(BODY)) != BODY):
+                or "Content-Encoding" in self.headers):
             return self.reply(400)
-        print("固定データを1件受信しました。", flush=True)
+        received = self.rfile.read(len(BODY))
+        if received != BODY:
+            return self.reply(400)
+        stamp = datetime.now().astimezone().isoformat(timespec="seconds")
+        print(f"[{stamp}] {self.client_address[0]} POST /telemetry "
+              f"{received.decode('ascii')}", flush=True)
         self.reply(204)
 
 
 if __name__ == "__main__":
-    with HTTPServer(("127.0.0.1", 8765), Handler) as server:
-        print("待受中 http://127.0.0.1:8765/  (Ctrl+C で終了)", flush=True)
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("--bind", type=ipaddress.IPv4Address, default="127.0.0.1")
+    addr = parser.parse_args().bind
+    if not any(addr in ipaddress.ip_network(net) for net in
+               ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
+        parser.error("受信端末のループバックまたはプライベート IPv4 を指定してください。")
+    with LocalServer((str(addr), 8765), Handler) as server:
+        print(f"待受中 http://{addr}:8765/  (Ctrl+C で終了)", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
